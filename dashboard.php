@@ -33,6 +33,10 @@ $stmt = $db->prepare("SELECT * FROM transactions WHERE user_id = ? ORDER BY crea
 $stmt->execute([$user_id]);
 $recent_transactions = $stmt->fetchAll();
 
+// ===== Get Company Accounts =====
+$stmt = $db->query("SELECT * FROM company_accounts ORDER BY company ASC");
+$company_accounts = $stmt->fetchAll();
+
 $page_title = 'Dashboard';
 $currentPage = basename($_SERVER['PHP_SELF'], '.php');
 define('APP_NAME', 'VansonApps');
@@ -602,83 +606,31 @@ define('APP_NAME', 'VansonApps');
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px"><path d="M12 21V12.75m0 0l-3 3m3-3l3 3M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75V19.875c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     Rekening Perusahaan
                 </h3>
+                <a href="company_accounts.php" class="btn btn-secondary btn-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Kelola
+                </a>
             </div>
             <div class="bank-grid">
-                <!-- PT DYT - AGI -->
-                <div class="bank-card" style="border-left:4px solid #6366f1">
+                <?php foreach ($company_accounts as $acc): ?>
+                <div class="bank-card" style="border-left:4px solid var(--primary)">
                     <div class="bank-card-header">
-                        <span class="bank-company">PT DYT</span>
-                        <span class="bank-badge" style="background:#eef2ff;color:#6366f1;border:1px solid #c7d2fe">AGI</span>
+                        <span class="bank-company"><?= e($acc['company']) ?></span>
+                        <span class="bank-badge" style="background:var(--primary-50);color:var(--primary);border:1px solid #c7d2fe"><?= e($acc['bank_name']) ?></span>
                     </div>
                     <div class="bank-detail">
                         <span class="bank-label">Account Name</span>
-                        <span class="bank-name">DHANATYARA TEKNOLOGI NUSANTARA</span>
+                        <span class="bank-name"><?= e($acc['account_name']) ?></span>
                     </div>
                     <div class="bank-detail">
                         <span class="bank-label">Account Number</span>
                         <div class="bank-number-wrapper">
-                            <span class="bank-number" id="acc-dyt">5310235214</span>
+                            <span class="bank-number"><?= e($acc['account_number']) ?></span>
                             <button class="copy-btn">Copy</button>
                         </div>
                     </div>
                 </div>
-
-                <!-- PT SUAS - BRI -->
-                <div class="bank-card" style="border-left:4px solid #10b981">
-                    <div class="bank-card-header">
-                        <span class="bank-company">PT SUAS</span>
-                        <span class="bank-badge" style="background:#ecfdf5;color:#059669;border:1px solid #a7f3d0">BRI</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Name</span>
-                        <span class="bank-name">PT SUAS PERSAKAM MANDIRI</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Number</span>
-                        <div class="bank-number-wrapper">
-                            <span class="bank-number" id="acc-suas-bri">119401000409305</span>
-                            <button class="copy-btn">Copy</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- PT SUAS - AGI -->
-                <div class="bank-card" style="border-left:4px solid #f59e0b">
-                    <div class="bank-card-header">
-                        <span class="bank-company">PT SUAS</span>
-                        <span class="bank-badge" style="background:#fffbeb;color:#d97706;border:1px solid #fde68a">AGI</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Name</span>
-                        <span class="bank-name">SUAS PERSAKAM MANDIRI</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Number</span>
-                        <div class="bank-number-wrapper">
-                            <span class="bank-number" id="acc-suas-agi">5310244921</span>
-                            <button class="copy-btn">Copy</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- PT NOVUS - BUON -->
-                <div class="bank-card" style="border-left:4px solid #e0ae59">
-                    <div class="bank-card-header">
-                        <span class="bank-company">PT NOVUS</span>
-                        <span class="bank-badge" style="background:#fff0f0;color:#0828c4;border:1px solid #bae6fd">BUON</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Name</span>
-                        <span class="bank-name">PT NOVUS TEKNOLOGI GLOBAL</span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Number</span>
-                        <div class="bank-number-wrapper">
-                            <span class="bank-number" id="acc-novus">10130788382</span>
-                            <button class="copy-btn">Copy</button>
-                        </div>
-                    </div>
-                </div>
+                <?php endforeach; ?>
             </div>
         </div>
 
