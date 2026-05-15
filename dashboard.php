@@ -1,975 +1,680 @@
 <?php
 // dashboard.php
 require_once 'includes/functions.php';
-require_once 'config/database.php';
 requireLogin();
 
+define('PAGE_TITLE', 'Dashboard');
+$stats = getTransactionStats($_SESSION['user_id']);
+$user = getUser();
+
+// Recent transactions
 $db = (new Database())->getConnection();
-$user_id = $_SESSION['user_id'];
-$user = ['name' => $_SESSION['user_name'] ?? '', 'email' => $_SESSION['user_email'] ?? ''];
-
-// ===== Get Statistics =====
-$stmt = $db->prepare("SELECT COUNT(*) as total FROM transactions WHERE user_id = ?");
-$stmt->execute([$user_id]);
-$total_transactions = $stmt->fetch()['total'];
-
-$stmt = $db->prepare("SELECT COUNT(*) as total FROM transactions WHERE user_id = ? AND type = 'inquiry'");
-$stmt->execute([$user_id]);
-$total_inquiry = $stmt->fetch()['total'];
-
-$stmt = $db->prepare("SELECT COUNT(*) as total FROM transactions WHERE user_id = ? AND type = 'qris'");
-$stmt->execute([$user_id]);
-$total_qris = $stmt->fetch()['total'];
-
-$stmt = $db->prepare("SELECT COUNT(*) as total FROM transactions WHERE user_id = ? AND status = 'success'");
-$stmt->execute([$user_id]);
-$total_success = $stmt->fetch()['total'];
-
-$stmt = $db->prepare("SELECT COUNT(*) as total FROM transactions WHERE user_id = ? AND DATE(created_at) = CURDATE()");
-$stmt->execute([$user_id]);
-$today_transactions = $stmt->fetch()['total'];
-
 $stmt = $db->prepare("SELECT * FROM transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 10");
-$stmt->execute([$user_id]);
-$recent_transactions = $stmt->fetchAll();
+$stmt->execute([$_SESSION['user_id']]);
+$recentTransactions = $stmt->fetchAll();
 
-// ===== Get Company Accounts =====
+// Data Rekening PT Vanson (from DB)
 $stmt = $db->query("SELECT * FROM company_accounts ORDER BY company ASC");
-$company_accounts = $stmt->fetchAll();
+$companyAccounts = $stmt->fetchAll();
 
-$page_title = 'Dashboard';
-$currentPage = basename($_SERVER['PHP_SELF'], '.php');
-define('APP_NAME', 'VansonApps');
+$bankGradients = [
+    'AGI'  => ['gradient' => 'linear-gradient(135deg, #6366f1, #8b5cf6)', 'bg' => '#6366f1'],
+    'BRI'  => ['gradient' => 'linear-gradient(135deg, #0ea5e9, #0284c7)', 'bg' => '#0ea5e9'],
+    'BUON' => ['gradient' => 'linear-gradient(135deg, #f59e0b, #d97706)', 'bg' => '#f59e0b'],
+    'NOBU' => ['gradient' => 'linear-gradient(135deg, #f59e0b, #d97706)', 'bg' => '#f59e0b'],
+];
+
+$bankFullNames = [
+    'AGI'  => 'AGI (Bank Artha Graha Internasional)',
+    'BRI'  => 'BRI (Bank Rakyat Indonesia)',
+    'BUON' => 'NOBU (Bank National Nobu)',
+    'NOBU' => 'NOBU (Bank National Nobu)',
+];
+
+$rekeningList = [];
+foreach ($companyAccounts as $acc) {
+    $bankShort = $acc['bank_name'];
+    $g = $bankGradients[$bankShort] ?? ['gradient' => 'linear-gradient(135deg, #6366f1, #8b5cf6)', 'bg' => '#6366f1'];
+    $rekeningList[] = [
+        'company'     => $acc['company'],
+        'full_name'   => $acc['account_name'],
+        'bank'        => $bankFullNames[$bankShort] ?? $bankShort,
+        'bank_short'  => $bankShort,
+        'account'     => $acc['account_number'],
+        'gradient'    => $g['gradient'],
+        'icon_bg'     => $g['bg'],
+        'logo_letter' => strtoupper(substr($bankShort, 0, 3)),
+    ];
+}
+
+include 'includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $page_title ?> - <?= APP_NAME ?></title>
-    <link rel="stylesheet" href="assets/css/style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-    /* ===== Dashboard Specific Styles ===== */
 
-    /* Welcome Banner */
-    .welcome-banner {
-        background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-        border-radius: var(--radius-lg);
-        padding: 28px 32px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-        margin-bottom: 28px;
-        position: relative;
-        overflow: hidden;
-        color: white;
-    }
-    .welcome-banner::before {
-        content: '';
-        position: absolute;
-        top: -40px;
-        right: -40px;
-        width: 200px;
-        height: 200px;
-        background: rgba(255,255,255,0.08);
-        border-radius: 50%;
-        pointer-events: none;
-    }
-    .welcome-banner::after {
-        content: '';
-        position: absolute;
-        bottom: -60px;
-        right: 80px;
-        width: 160px;
-        height: 160px;
-        background: rgba(255,255,255,0.05);
-        border-radius: 50%;
-        pointer-events: none;
-    }
-    .welcome-text h2 {
-        font-size: 22px;
-        font-weight: 800;
-        margin-bottom: 6px;
-        color: white;
-    }
-    .welcome-text p {
-        font-size: 14px;
-        color: rgba(255,255,255,0.75);
-    }
-    .welcome-actions {
-        display: flex;
-        gap: 10px;
-        flex-shrink: 0;
-        position: relative;
-        z-index: 1;
-    }
-    .welcome-actions .btn-primary {
-        background: white;
-        color: var(--primary);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    }
-    .welcome-actions .btn-primary:hover {
-        box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-        background: var(--gray-50);
-    }
-    .welcome-actions .btn-secondary {
-        background: rgba(255,255,255,0.15);
-        border-color: rgba(255,255,255,0.3);
-        color: white;
-        backdrop-filter: blur(10px);
-    }
-    .welcome-actions .btn-secondary:hover {
-        background: rgba(255,255,255,0.25);
-    }
+<!-- Custom CSS untuk Rekening Cards -->
+<style>
+/* ===== Rekening Section ===== */
+.rek-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
 
-    /* Section Header */
-    .section-header { margin-bottom: 16px; }
-    .section-header h3 {
-        font-size: 18px;
-        font-weight: 700;
-        color: var(--dark);
-        margin-bottom: 4px;
-    }
-    .section-header p {
-        font-size: 13px;
-        color: var(--gray-500);
-    }
+.rek-section-header h3 {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--dark);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
 
-    /* Bank Accounts Grid */
-    .bank-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 20px;
-        padding: 24px;
-    }
-    .bank-card {
-        background: var(--gray-50);
-        border-radius: 12px;
-        padding: 20px;
-        transition: box-shadow 0.2s ease;
-    }
-    .bank-card:hover {
-        box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-    }
-    .bank-card-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 16px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--gray-200);
-    }
-    .bank-company {
-        font-size: 16px;
-        font-weight: 700;
-        color: var(--dark);
-    }
-    .bank-badge {
-        font-size: 11px;
-        font-weight: 700;
-        padding: 3px 10px;
-        border-radius: 100px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        flex-shrink: 0;
-    }
-    .bank-detail { margin-bottom: 12px; }
-    .bank-detail:last-child { margin-bottom: 0; }
-    .bank-label {
-        display: block;
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--gray-400);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 4px;
-    }
-    .bank-name {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--gray-700);
-    }
-    .bank-number-wrapper {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .bank-number {
-        font-size: 15px;
-        font-weight: 700;
-        color: var(--dark);
-        font-family: 'Courier New', Courier, monospace;
-        letter-spacing: 1px;
-    }
+.rek-section-header h3 .rek-badge {
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    color: white;
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-weight: 700;
+}
 
-    /* Copy Button (bank) */
-    .bank-grid .copy-btn {
-        background: var(--gray-200);
-        border: none;
-        color: var(--gray-600);
-        padding: 4px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 11px;
-        font-weight: 600;
-        font-family: inherit;
-        transition: all 0.2s ease;
-    }
-    .bank-grid .copy-btn:hover {
-        background: var(--primary);
-        color: white;
-    }
-    .bank-grid .copy-btn.copied {
-        background: var(--success);
-        color: white;
-    }
+.rek-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+    margin-bottom: 32px;
+}
 
-    /* Table Extras */
-    .trx-id {
-        font-family: 'Courier New', monospace;
-        font-size: 12px;
-        color: var(--gray-500);
-        background: var(--gray-100);
-        padding: 3px 8px;
-        border-radius: 6px;
-    }
-    .customer-id {
-        font-weight: 600;
-        color: var(--dark);
-    }
-    .trx-time {
-        font-size: 12px;
-        color: var(--gray-500);
-        white-space: nowrap;
-    }
+.rek-card {
+    background: var(--white);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--gray-200);
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+}
 
-    /* Calculator */
-    .calc-display {
-        background: var(--gray-100);
-        border-radius: var(--radius-sm);
-        padding: 12px 16px;
-        font-size: 28px;
-        font-weight: 700;
-        text-align: right;
-        font-family: 'Courier New', monospace;
-        color: var(--dark);
-        margin-bottom: 12px;
-        min-height: 64px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .calc-display span {
-        flex: 1;
-        text-align: right;
-        overflow: hidden;
-        white-space: nowrap;
-        letter-spacing: 1px;
-        user-select: text;
-    }
-    .calc-copy {
-        background: none;
-        border: none;
-        cursor: pointer;
-        color: var(--gray-400);
-        padding: 4px;
-        border-radius: 6px;
-        transition: all 0.2s ease;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .calc-copy svg { width: 18px; height: 18px; }
-    .calc-copy:hover {
-        color: var(--primary);
-        background: var(--gray-200);
-    }
-    .calc-copy.copied { color: var(--success); }
-    .calc-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 8px;
-    }
-    .calc-btn {
-        padding: 16px 8px;
-        font-size: 18px;
-        font-weight: 600;
-        border: none;
-        border-radius: var(--radius-sm);
-        background: var(--gray-100);
-        color: var(--dark);
-        cursor: pointer;
-        font-family: var(--font);
-        transition: all 0.15s ease;
-        text-align: center;
-    }
-    .calc-btn:hover { background: var(--gray-200); }
-    .calc-btn:active { transform: scale(0.95); }
-    .calc-btn.op {
-        background: var(--primary-50);
-        color: var(--primary);
-        font-size: 20px;
-    }
-    .calc-btn.op:hover { background: #dddef6; }
-    .calc-btn.func {
-        background: var(--gray-200);
-        color: var(--gray-600);
-        font-size: 15px;
-    }
-    .calc-btn.func:hover { background: var(--gray-300); }
-    .calc-btn.eq {
-        background: var(--primary);
-        color: white;
-        font-size: 22px;
-    }
-    .calc-btn.eq:hover { background: var(--primary-dark); }
+.rek-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+    border-color: transparent;
+}
 
-    /* ===== Dashboard Responsive ===== */
-    @media (max-width: 768px) {
-        .welcome-banner {
-            flex-direction: column;
-            align-items: flex-start;
-            padding: 20px;
-        }
-        .welcome-text h2 { font-size: 18px; }
-        .welcome-actions {
-            width: 100%;
-            flex-wrap: wrap;
-        }
-        .welcome-actions .btn {
-            flex: 1;
-            justify-content: center;
-            font-size: 13px !important;
-            padding: 10px 16px !important;
-            white-space: nowrap;
-        }
-        .card-header {
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-        .card-header h3 { font-size: 15px; }
-        .card-header .btn {
-            font-size: 12px !important;
-            padding: 6px 12px !important;
-        }
-        .stats-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 12px;
-        }
-        .stat-card { padding: 16px; }
-        .stat-info h3 { font-size: 20px; }
-        .quick-actions {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 12px;
-        }
-        .quick-action-card { padding: 18px 12px; }
-        .quick-action-card .qa-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-        }
-        .quick-action-card .qa-icon svg {
-            width: 22px;
-            height: 22px;
-        }
-        .quick-action-card h4 { font-size: 13px; }
-        .bank-grid {
-            grid-template-columns: 1fr;
-            gap: 14px;
-            padding: 16px;
-        }
-        .bank-card { padding: 16px; }
-        .bank-number { font-size: 14px; }
-        .bank-number-wrapper {
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-        .bank-number-wrapper .copy-btn {
-            width: 100%;
-            justify-content: center;
-            padding: 6px;
-        }
-        .table thead th,
-        .table tbody td {
-            padding: 10px 12px;
-            font-size: 12px;
-        }
-        .section-header h3 { font-size: 16px; }
-        .section-header p { font-size: 12px; }
-        .empty-state { padding: 40px 16px; }
-        .empty-state svg { width: 60px; height: 60px; }
-        .empty-state h3 { font-size: 16px; }
-        .trx-id {
-            font-size: 11px;
-            padding: 2px 6px;
-        }
-        .card-footer {
-            flex-direction: column;
-            gap: 8px;
-            align-items: stretch;
-            text-align: center;
-        }
-        .card-footer .btn { justify-content: center; }
+.rek-card-top {
+    padding: 20px 24px 16px;
+    position: relative;
+    overflow: hidden;
+}
+
+.rek-card-top::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+}
+
+.rek-card-top .rek-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.rek-bank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: white;
+}
+
+.rek-bank-badge .bank-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.5);
+    animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.3); }
+}
+
+.rek-company {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--gray-400);
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    background: var(--gray-100);
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.rek-info {
+    padding: 0 24px 20px;
+}
+
+.rek-info-item {
+    margin-bottom: 14px;
+}
+
+.rek-info-item:last-child {
+    margin-bottom: 0;
+}
+
+.rek-info-item .rek-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--gray-400);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.rek-info-item .rek-label svg {
+    width: 12px;
+    height: 12px;
+}
+
+.rek-info-item .rek-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--dark);
+    line-height: 1.4;
+}
+
+.rek-info-item .rek-value.account-num {
+    font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: var(--dark);
+}
+
+.rek-card-bottom {
+    padding: 0 24px 20px;
+    display: flex;
+    gap: 8px;
+}
+
+.rek-copy-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border: 2px solid var(--gray-200);
+    border-radius: 10px;
+    background: var(--gray-50);
+    color: var(--gray-600);
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font);
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.rek-copy-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-50);
+    color: var(--primary);
+}
+
+.rek-copy-btn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.rek-copy-btn.copied {
+    border-color: var(--success) !important;
+    background: var(--success-light) !important;
+    color: var(--success) !important;
+}
+
+.rek-copy-all {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    color: white;
+}
+
+.rek-copy-all:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+}
+
+.rek-copy-all svg {
+    width: 15px;
+    height: 15px;
+}
+
+.rek-copy-all.copied {
+    background: var(--success) !important;
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4) !important;
+}
+
+/* Toast Notification */
+.copy-toast {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    background: var(--dark);
+    color: white;
+    padding: 14px 24px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 10000;
+    backdrop-filter: blur(20px);
+}
+
+.copy-toast.show {
+    transform: translateY(0);
+    opacity: 1;
+}
+
+.copy-toast .toast-icon {
+    width: 28px;
+    height: 28px;
+    background: var(--success);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.copy-toast .toast-icon svg {
+    width: 14px;
+    height: 14px;
+    color: white;
+}
+
+/* Shimmer effect on hover */
+.rek-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+    transition: left 0.6s ease;
+    pointer-events: none;
+}
+
+.rek-card:hover::after {
+    left: 100%;
+}
+
+@media (max-width: 768px) {
+    .rek-grid {
+        grid-template-columns: 1fr;
     }
+}
+</style>
 
-    @media (max-width: 480px) {
-        .welcome-actions { flex-direction: column; }
-        .welcome-actions .btn { width: 100%; }
-        .stats-grid { grid-template-columns: 1fr; }
-        .quick-actions { grid-template-columns: 1fr; }
-        .stat-info h3 { font-size: 18px; }
-        .stat-card { padding: 14px; }
-        .stats-grid { gap: 10px; }
-        .calc-btn {
-            padding: 14px 8px;
-            font-size: 16px;
-        }
-        .calc-display {
-            font-size: 24px;
-            padding: 10px 14px;
-        }
-    }
+<!-- Welcome Banner -->
+<div class="card" style="background: linear-gradient(135deg, #6366f1, #8b5cf6, #06b6d4); border:none; margin-bottom: 32px;">
+    <div class="card-body" style="padding: 32px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px;">
+            <div>
+                <h2 style="color:white;font-size:24px;font-weight:800;margin-bottom:8px;">
+                    Welcome back, <?= e($user['full_name']) ?>! 👋
+                </h2>
+                <p style="color:rgba(255,255,255,0.8);font-size:14px;max-width:500px;">
+                    Manage your account inquiries and QRIS transactions seamlessly with VansonApps payment gateway.
+                </p>
+            </div>
+            <div style="display:flex;gap:12px;">
+                <a href="inquiry.php" class="btn" style="background:rgba(255,255,255,0.2);color:white;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.3);">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:18px;height:18px;"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+                    Inquiry
+                </a>
+                <a href="qris.php" class="btn" style="background:white;color:var(--primary);">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:18px;height:18px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5z" /></svg>
+                    Generate QRIS
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
 
-    html, body { overflow-x: hidden; width: 100%; }
-    .app-layout { max-width: 100vw; }
-    </style>
-</head>
-<body>
-<div class="app-layout">
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 14.25v2.25m3-4.5v4.5m3-6.75v6.75m3-9v9M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z" /></svg>
+        </div>
+        <div class="stat-info">
+            <h3><?= number_format($stats['total']) ?></h3>
+            <p>Total Transactions</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        </div>
+        <div class="stat-info">
+            <h3><?= number_format($stats['today']) ?></h3>
+            <p>Today's Transactions</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" /></svg>
+        </div>
+        <div class="stat-info">
+            <h3><?= number_format($stats['inquiry']) ?></h3>
+            <p>Account Inquiries</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5z" /></svg>
+        </div>
+        <div class="stat-info">
+            <h3><?= number_format($stats['qris']) ?></h3>
+            <p>QRIS Generated</p>
+        </div>
+    </div>
+</div>
 
-<!-- Sidebar -->
-<?php include 'includes/sidebar.php'; ?>
+<!-- ============================== -->
+<!-- REKENING PT VANSON SECTION     -->
+<!-- ============================== -->
+<div class="rek-section-header">
+    <h3>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:24px;height:24px;color:var(--primary);">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
+        </svg>
+        Rekening PT Vanson
+        <span class="rek-badge"><?= count($rekeningList) ?> Accounts</span>
+    </h3>
+    <a href="company_accounts.php" class="btn btn-secondary" style="font-size:12px;padding:6px 14px;">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:14px;height:14px;"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Kelola
+    </a>
+</div>
 
-<!-- Main Content -->
-<div class="main-content">
-
-    <!-- Top Header -->
-    <header class="top-header">
-        <div style="display:flex;align-items:center;gap:16px">
-            <button class="mobile-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open');document.getElementById('sidebarOverlay').classList.toggle('open')">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="rek-grid">
+    <?php foreach ($rekeningList as $index => $rek): ?>
+    <div class="rek-card" id="rekCard<?= $index ?>">
+        <!-- Color Bar Top -->
+        <div style="height:4px;<?= $rek['gradient'] ?>;background:<?= $rek['gradient'] ?>;"></div>
+        
+        <div class="rek-card-top">
+            <div class="rek-row">
+                <div class="rek-bank-badge" style="background:<?= $rek['gradient'] ?>;">
+                    <span class="bank-dot"></span>
+                    <?= e($rek['bank_short']) ?>
+                </div>
+                <span class="rek-company"><?= e($rek['company']) ?></span>
+            </div>
+        </div>
+        
+        <div class="rek-info">
+            <div class="rek-info-item">
+                <div class="rek-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0" /></svg>
+                    Account Name
+                </div>
+                <div class="rek-value"><?= e($rek['full_name']) ?></div>
+            </div>
+            
+            <div class="rek-info-item">
+                <div class="rek-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21" /></svg>
+                    Bank
+                </div>
+                <div class="rek-value"><?= e($rek['bank']) ?></div>
+            </div>
+            
+            <div class="rek-info-item">
+                <div class="rek-label">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" /></svg>
+                    Account Number
+                </div>
+                <div class="rek-value account-num"><?= e($rek['account']) ?></div>
+            </div>
+        </div>
+        
+        <div class="rek-card-bottom">
+            <!-- Copy Nomor Rekening -->
+            <button class="rek-copy-btn" onclick="copyRekNumber(this, '<?= e($rek['account']) ?>', '<?= e($rek['bank_short']) ?>')">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9.75a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" /></svg>
+                Copy No. Rek
             </button>
-            <div class="page-title">
-                <h2><?= $page_title ?></h2>
-                <p><?= date('l, d F Y') ?></p>
-            </div>
+            
+            <!-- Copy Semua Info -->
+            <button class="rek-copy-all" style="background:<?= $rek['gradient'] ?>;" 
+                    onclick="copyRekAll(this, <?= $index ?>)"
+                    data-company="<?= e($rek['company']) ?>"
+                    data-name="<?= e($rek['full_name']) ?>"
+                    data-bank="<?= e($rek['bank']) ?>"
+                    data-account="<?= e($rek['account']) ?>">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 7.5V6.108c0-1.135.845-2.098 1.976-2.192.373-.03.748-.057 1.123-.08M15.75 18H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08M15.75 18.75v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5A3.375 3.375 0 006.375 7.5H5.25m11.9-3.664A2.251 2.251 0 0015 2.25h-1.5a2.251 2.251 0 00-2.15 1.586m5.8 0c.065.21.1.433.1.664v.75h-6V4.5c0-.231.035-.454.1-.664M6.75 7.5H4.875c-.621 0-1.125.504-1.125 1.125v12c0 .621.504 1.125 1.125 1.125h14.25c.621 0 1.125-.504 1.125-1.125V16.5a9 9 0 00-9-9z" /></svg>
+                Copy All
+            </button>
         </div>
-        <div class="header-actions">
-            <a href="logout.php" class="btn btn-secondary" style="font-size:12px;padding:8px 16px">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><path d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6A2.25 2.25 0 005.25 5.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                Logout
-            </a>
+    </div>
+    <?php endforeach; ?>
+</div>
+
+<!-- Quick Actions -->
+<h3 style="font-size:18px;font-weight:700;margin-bottom:16px;color:var(--dark);">Quick Actions</h3>
+<div class="quick-actions">
+    <a href="inquiry.php" class="quick-action-card">
+        <div class="qa-icon" style="background:linear-gradient(135deg, #6366f1, #8b5cf6);">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
         </div>
-    </header>
-
-    <!-- Page Content -->
-    <div class="page-content">
-
-        <!-- Welcome Banner -->
-        <div class="welcome-banner">
-            <div class="welcome-text">
-                <h2>Selamat Datang, <?= htmlspecialchars(explode(' ', $user['name'])[0]) ?> ! 👋</h2>
-                <p>Berikut ringkasan aktivitas akun Anda hari ini, <?= date('d F Y') ?></p>
-            </div>
-            <div class="welcome-actions">
-                <a href="inquiry.php" class="btn btn-primary">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803a7.5 7.5 0 0010.607 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Cek Rekening
-                </a>
-                <a href="qris.php" class="btn btn-secondary">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Buat QRIS
-                </a>
-            </div>
+        <h4>Account Inquiry</h4>
+        <p>Check bank account details</p>
+    </a>
+    <a href="qris.php" class="quick-action-card">
+        <div class="qa-icon" style="background:linear-gradient(135deg, #0ea5e9, #06b6d4);">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" /></svg>
         </div>
-
-        <!-- Stats Grid -->
-        <div class="stats-grid">
-            <!-- Total Transaksi -->
-            <div class="stat-card">
-                <div class="stat-icon purple">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="stat-info">
-                    <h3><?= number_format($total_transactions) ?></h3>
-                    <p>Total Transaksi</p>
-                    <div class="stat-change up">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><path d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <?= $today_transactions ?> hari ini
-                    </div>
-                </div>
-            </div>
-
-            <!-- Total Inquiry -->
-            <div class="stat-card">
-                <div class="stat-icon blue">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803a7.5 7.5 0 0010.607 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="stat-info">
-                    <h3><?= number_format($total_inquiry) ?></h3>
-                    <p>Cek Tagihan</p>
-                    <div class="stat-change up">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><path d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        Inquiry sukses
-                    </div>
-                </div>
-            </div>
-
-            <!-- Total QRIS -->
-            <div class="stat-card">
-                <div class="stat-icon green">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="stat-info">
-                    <h3><?= number_format($total_qris) ?></h3>
-                    <p>Generate QRIS</p>
-                    <div class="stat-change up">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><path d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        QRIS dibuat
-                    </div>
-                </div>
-            </div>
-
-            <!-- Total Sukses -->
-            <div class="stat-card">
-                <div class="stat-icon orange">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="stat-info">
-                    <h3><?= number_format($total_success) ?></h3>
-                    <p>Transaksi Sukses</p>
-                    <div class="stat-change up">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><path d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <?= $total_transactions > 0 ? round(($total_success / $total_transactions) * 100) : 0 ?>% success rate
-                    </div>
-                </div>
-            </div>
+        <h4>Generate QRIS</h4>
+        <p>Create QR payment code</p>
+    </a>
+    <a href="history.php" class="quick-action-card">
+        <div class="qa-icon" style="background:linear-gradient(135deg, #10b981, #059669);">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg>
         </div>
+        <h4>History</h4>
+        <p>View all transactions</p>
+    </a>
+</div>
 
-        <!-- Quick Actions -->
-        <div class="section-header">
-            <h3>Akses Cepat</h3>
-            <p>Pilih layanan yang ingin Anda gunakan</p>
-        </div>
-        <div class="quick-actions">
-            <a href="inquiry.php" class="quick-action-card">
-                <div class="qa-icon" style="background:linear-gradient(135deg, var(--primary), var(--primary-dark))">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803a7.5 7.5 0 0010.607 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <h4>Cek Tagihan</h4>
-                <p>Inquiry tagihan PLN, PDAM, dll</p>
-            </a>
-
-            <a href="qris.php" class="quick-action-card">
-                <div class="qa-icon" style="background:linear-gradient(135deg, var(--secondary), #082847)">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <h4>Generate QRIS</h4>
-                <p>Buat kode pembayaran QRIS</p>
-            </a>
-
-            <a href="history.php" class="quick-action-card">
-                <div class="qa-icon" style="background:linear-gradient(135deg, #059669, #10b981)">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <h4>Riwayat</h4>
-                <p>Lihat semua histori transaksi</p>
-            </a>
-
-            <a href="profile.php" class="quick-action-card">
-                <div class="qa-icon" style="background:linear-gradient(135deg, #f59e0b, #d97706)">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0012 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <h4>Profil</h4>
-                <p>Kelola informasi akun Anda</p>
-            </a>
-
-            <div class="quick-action-card" onclick="openCalculator()" style="cursor:pointer">
-                <div class="qa-icon" style="background:linear-gradient(135deg, #8b5cf6, #6d28d9)">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 15.75V18m-7.5-6.75h.008v.008H8.25v-.008zm0 2.494h.008v.007H8.25v-.007zm0 2.494h.008v.008H8.25v-.008zm2.498-4.988h.008v.008h-.008v-.008zm0 2.494h.008v.007h-.008v-.007zm0 2.494h.008v.008h-.008v-.008zm2.504-4.988h.008v.008h-.008v-.008zm0 2.494h.008v.007h-.008v-.007zm0 2.494h.008v.008h-.008v-.008zM8.25 6h7.5v2.25h-7.5V6zM12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </div>
-                <h4>Kalkulator</h4>
-                <p>Alat hitung cepat</p>
+<!-- Recent Transactions -->
+<div class="card">
+    <div class="card-header">
+        <h3>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            Recent Transactions
+        </h3>
+        <a href="history.php" class="btn btn-secondary" style="font-size:12px;padding:6px 14px;">View All</a>
+    </div>
+    <div class="card-body" style="padding:0;">
+        <?php if (empty($recentTransactions)): ?>
+            <div class="empty-state">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m6 4.125l2.25 2.25m0 0l2.25 2.25M12 13.875l2.25-2.25M12 13.875l-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" /></svg>
+                <h3>No transactions yet</h3>
+                <p>Start by making an account inquiry or generating a QRIS code</p>
             </div>
-        </div>
-
-        <!-- Perusahaan Rekening -->
-        <div class="card" style="margin-top:32px">
-            <div class="card-header">
-                <h3>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px"><path d="M12 21V12.75m0 0l-3 3m3-3l3 3M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75V19.875c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Rekening Perusahaan
-                </h3>
-                <a href="company_accounts.php" class="btn btn-secondary btn-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Kelola
-                </a>
-            </div>
-            <div class="bank-grid">
-                <?php foreach ($company_accounts as $acc): ?>
-                <div class="bank-card" style="border-left:4px solid var(--primary)">
-                    <div class="bank-card-header">
-                        <span class="bank-company"><?= e($acc['company']) ?></span>
-                        <span class="bank-badge" style="background:var(--primary-50);color:var(--primary);border:1px solid #c7d2fe"><?= e($acc['bank_name']) ?></span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Name</span>
-                        <span class="bank-name"><?= e($acc['account_name']) ?></span>
-                    </div>
-                    <div class="bank-detail">
-                        <span class="bank-label">Account Number</span>
-                        <div class="bank-number-wrapper">
-                            <span class="bank-number"><?= e($acc['account_number']) ?></span>
-                            <button class="copy-btn">Copy</button>
-                        </div>
-                    </div>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <!-- Recent Transactions -->
-        <div class="card" style="margin-top:24px">
-            <div class="card-header">
-                <h3>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px"><path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Transaksi Terbaru
-                </h3>
-                <a href="history.php" class="btn btn-secondary btn-sm">
-                    Lihat Semua
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </a>
-            </div>
+        <?php else: ?>
             <div class="table-wrapper">
-                <?php if (empty($recent_transactions)): ?>
-                    <div class="empty-state">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <h3>Belum Ada Transaksi</h3>
-                        <p>Mulai dengan melakukan inquiry atau membuat QRIS</p>
-                        <a href="inquiry.php" class="btn btn-primary" style="margin-top:16px">Mulai Sekarang</a>
-                    </div>
-                <?php else: ?>
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>ID Transaksi</th>
-                                <th>Tipe</th>
-                                <th>Nomor / ID Pelanggan</th>
-                                <th>Status</th>
-                                <th>Waktu</th>
-                                <th>Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($recent_transactions as $trx): ?>
-                            <tr>
-                                <td>
-                                    <span class="trx-id"><?= htmlspecialchars(substr($trx['transaction_id'] ?? $trx['id'], 0, 12)) ?>...</span>
-                                </td>
-                                <td>
-                                    <?php if ($trx['type'] === 'inquiry'): ?>
-                                        <span class="badge badge-inquiry">Inquiry</span>
-                                    <?php else: ?>
-                                        <span class="badge badge-qris">QRIS</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td>
-                                    <span class="customer-id"><?= htmlspecialchars($trx['customer_id'] ?? $trx['phone'] ?? '-') ?></span>
-                                </td>
-                                <td>
-                                    <?php
-                                    $status = $trx['status'] ?? 'pending';
-                                    $badge_class = match($status) {
-                                        'success' => 'badge-success',
-                                        'failed'  => 'badge-failed',
-                                        default   => 'badge-pending'
-                                    };
-                                    $status_label = match($status) {
-                                        'success' => 'Sukses',
-                                        'failed'  => 'Gagal',
-                                        default   => 'Pending'
-                                    };
-                                    ?>
-                                    <span class="badge <?= $badge_class ?>"><?= $status_label ?></span>
-                                </td>
-                                <td>
-                                    <span class="trx-time"><?= date('d/m/Y H:i', strtotime($trx['created_at'])) ?></span>
-                                </td>
-                                <td>
-                                    <div class="table-actions">
-                                        <a href="history.php?id=<?= $trx['id'] ?>" class="btn btn-ghost btn-sm btn-icon" title="Detail">
-                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><path d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Reference</th>
+                            <th>Details</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach($recentTransactions as $trx): ?>
+                        <tr>
+                            <td><?= date('d M Y H:i', strtotime($trx['created_at'])) ?></td>
+                            <td>
+                                <span class="badge badge-<?= $trx['type'] ?>">
+                                    <?= strtoupper($trx['type']) ?>
+                                </span>
+                            </td>
+                            <td style="font-family:monospace;font-size:12px;"><?= e($trx['reference'] ?? '-') ?></td>
+                            <td>
+                                <?php if ($trx['type'] === 'inquiry'): ?>
+                                    <?= e($trx['bank_code']) ?> - <?= e($trx['account_number']) ?>
+                                <?php else: ?>
+                                    <?= formatRupiah($trx['amount'] ?? 0) ?>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <span class="badge badge-<?= $trx['status'] === 'success' ? 'success' : ($trx['status'] === 'failed' ? 'failed' : 'pending') ?>">
+                                    <?= strtoupper($trx['status']) ?>
+                                </span>
+                            </td>
+                        </tr>
                         <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                <?php endif; ?>
+                    </tbody>
+                </table>
             </div>
-            <?php if (!empty($recent_transactions)): ?>
-            <div class="card-footer">
-                <span class="text-muted fs-13">Menampilkan <?= count($recent_transactions) ?> transaksi terbaru</span>
-                <a href="history.php" class="btn btn-primary btn-sm">
-                    Lihat Semua Transaksi
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px"><path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </a>
-            </div>
-            <?php endif; ?>
-        </div>
-
+        <?php endif; ?>
     </div>
 </div>
 
-<!-- Sidebar Overlay -->
-<div class="sidebar-overlay" id="sidebarOverlay"></div>
-
-<!-- Calculator Modal -->
-<div class="modal-backdrop" id="calcModal">
-    <div class="modal" style="max-width:340px">
-        <div class="modal-header">
-            <h3>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M15.75 15.75V18m-7.5-6.75h.008v.008H8.25v-.008zm0 2.494h.008v.007H8.25v-.007zm0 2.494h.008v.008H8.25v-.008zm2.498-4.988h.008v.008h-.008v-.008zm0 2.494h.008v.007h-.008v-.007zm0 2.494h.008v.008h-.008v-.008zm2.504-4.988h.008v.008h-.008v-.008zm0 2.494h.008v.007h-.008v-.007zm0 2.494h.008v.008h-.008v-.008zM8.25 6h7.5v2.25h-7.5V6zM12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                Kalkulator
-            </h3>
-            <button class="modal-close" onclick="closeCalculator()">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-        </div>
-        <div class="modal-body" style="padding:16px">
-            <div class="calc-display">
-                <span id="calcDisplay">0</span>
-                <button class="calc-copy" onclick="calcCopy()" title="Copy result">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5-.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m0 0a9.06 9.06 0 011.5-.124H12" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-            </div>
-            <div class="calc-grid">
-                <button class="calc-btn func" onclick="calcClear()">C</button>
-                <button class="calc-btn func" onclick="calcBackspace()">⌫</button>
-                <button class="calc-btn func" onclick="calcSetOp('%')">%</button>
-                <button class="calc-btn op" onclick="calcSetOp('/')">÷</button>
-                <button class="calc-btn" onclick="calcNum('7')">7</button>
-                <button class="calc-btn" onclick="calcNum('8')">8</button>
-                <button class="calc-btn" onclick="calcNum('9')">9</button>
-                <button class="calc-btn op" onclick="calcSetOp('*')">×</button>
-                <button class="calc-btn" onclick="calcNum('4')">4</button>
-                <button class="calc-btn" onclick="calcNum('5')">5</button>
-                <button class="calc-btn" onclick="calcNum('6')">6</button>
-                <button class="calc-btn op" onclick="calcSetOp('-')">−</button>
-                <button class="calc-btn" onclick="calcNum('1')">1</button>
-                <button class="calc-btn" onclick="calcNum('2')">2</button>
-                <button class="calc-btn" onclick="calcNum('3')">3</button>
-                <button class="calc-btn op" onclick="calcSetOp('+')">+</button>
-                <button class="calc-btn" onclick="calcNum('0')" style="grid-column:span 2">0</button>
-                <button class="calc-btn" onclick="calcDot()">.</button>
-                <button class="calc-btn eq" onclick="calcEqual()">=</button>
-            </div>
-        </div>
+<!-- Toast Notification -->
+<div class="copy-toast" id="copyToast">
+    <div class="toast-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
     </div>
+    <span id="toastMessage">Copied to clipboard!</span>
 </div>
 
-</div>
-
+<!-- JavaScript untuk Copy Functions -->
 <script>
-// ===== Mobile Sidebar Toggle =====
-const mobileToggle = document.getElementById('mobileToggle');
-const sidebar = document.getElementById('sidebar');
-const overlay = document.getElementById('sidebarOverlay');
-
-function openSidebar() {
-    if (sidebar) sidebar.classList.add('open');
-    if (overlay) overlay.classList.add('open');
-    document.body.style.overflow = 'hidden';
-}
-function closeSidebar() {
-    if (sidebar) sidebar.classList.remove('open');
-    if (overlay) overlay.classList.remove('open');
-    document.body.style.overflow = '';
-}
-if (mobileToggle) mobileToggle.addEventListener('click', openSidebar);
-if (overlay) overlay.addEventListener('click', closeSidebar);
-window.addEventListener('resize', () => { if (window.innerWidth > 768) closeSidebar(); });
-
-// ===== Copy to Clipboard (Bank) =====
-document.querySelectorAll('.bank-grid .copy-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-        const card = this.closest('.bank-card');
-        if (!card) return;
-        const company = card.querySelector('.bank-company').textContent.trim();
-        const bank = card.querySelector('.bank-badge').textContent.trim();
-        const name = card.querySelector('.bank-name').textContent.trim();
-        const number = card.querySelector('.bank-number').textContent.trim();
-        const text = company + '\n' + bank + '\na.n. ' + name + '\n' + number;
-        const done = () => {
-            const orig = this.textContent;
-            this.textContent = 'Copied!';
-            this.classList.add('copied');
-            setTimeout(() => {
-                this.classList.remove('copied');
-                this.textContent = orig;
-            }, 1500);
-        };
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-        } else {
-            fallbackCopy(text, done);
-        }
-    });
-});
-
-function fallbackCopy(text, done) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    done();
+// Show toast notification
+function showToast(message) {
+    const toast = document.getElementById('copyToast');
+    const toastMsg = document.getElementById('toastMessage');
+    toastMsg.textContent = message;
+    toast.classList.add('show');
+    
+    setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3000);
 }
 
-// ===== Calculator =====
-let calcCurrent = '0', calcPrev = '', calcOp = null, calcReset = false;
-
-function openCalculator() {
-    document.getElementById('calcModal').classList.add('active');
-    document.body.style.overflow = 'hidden';
-}
-function closeCalculator() {
-    document.getElementById('calcModal').classList.remove('active');
-    document.body.style.overflow = '';
-}
-function updateDisplay() {
-    const d = document.querySelector('#calcDisplay');
-    d.textContent = calcCurrent.length > 14 ? parseFloat(calcCurrent).toExponential(4) : calcCurrent;
-}
-function calcNum(n) {
-    if (calcReset) { calcCurrent = ''; calcReset = false; }
-    if (calcCurrent === '0' && n !== '.') calcCurrent = '';
-    calcCurrent += n;
-    updateDisplay();
-}
-function calcDot() {
-    if (calcReset) { calcCurrent = '0'; calcReset = false; }
-    if (!calcCurrent.includes('.')) calcCurrent += '.';
-    updateDisplay();
-}
-function calcBackspace() {
-    if (calcReset) return;
-    calcCurrent = calcCurrent.length > 1 ? calcCurrent.slice(0, -1) : '0';
-    updateDisplay();
-}
-function calcClear() {
-    calcCurrent = '0'; calcPrev = ''; calcOp = null; calcReset = false;
-    updateDisplay();
-}
-function calcSetOp(op) {
-    if (calcOp && !calcReset) calcEqual();
-    calcPrev = calcCurrent;
-    calcOp = op;
-    calcReset = true;
-}
-function calcEqual() {
-    if (!calcOp) return;
-    const a = parseFloat(calcPrev), b = parseFloat(calcCurrent);
-    let result;
-    switch (calcOp) {
-        case '+': result = a + b; break;
-        case '-': result = a - b; break;
-        case '*': result = a * b; break;
-        case '/': result = b !== 0 ? a / b : 'Error'; break;
-        case '%': result = a % b; break;
-        default: result = b;
-    }
-    calcCurrent = String(result);
-    calcOp = null; calcPrev = ''; calcReset = true;
-    updateDisplay();
-}
-function calcCopy() {
-    const text = document.querySelector('#calcDisplay').textContent;
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).then(() => {
-            const btn = document.querySelector('.calc-copy');
-            btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.5 12.75l6 6 9-13.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-            btn.classList.add('copied');
-            setTimeout(() => {
-                btn.classList.remove('copied');
-                btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5-.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m0 0a9.06 9.06 0 011.5-.124H12" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-            }, 1500);
-        });
-    } else {
-        fallbackCopy(text, () => {});
-    }
-}
-
-// Close modal & keyboard
-document.addEventListener('DOMContentLoaded', () => {
-    const modal = document.getElementById('calcModal');
-    if (modal) {
-        modal.addEventListener('click', function(e) {
-            if (e.target === this) closeCalculator();
-        });
-    }
-
-    document.addEventListener('paste', function(e) {
-        if (!modal.classList.contains('active')) return;
-        const val = (e.clipboardData || window.clipboardData).getData('text');
-        const num = val.replace(/[^0-9.]/g, '');
-        if (num) { calcCurrent = num; calcReset = true; updateDisplay(); }
-        e.preventDefault();
-    });
-
-    document.addEventListener('keydown', function(e) {
-        if (!document.getElementById('calcModal').classList.contains('active')) return;
-        if (e.key === 'Escape') { closeCalculator(); return; }
-        if (e.key >= '0' && e.key <= '9') { calcNum(e.key); return; }
-        if (e.key === '.') { calcDot(); return; }
-        if (e.key === 'Backspace') { calcBackspace(); return; }
-        if (e.key === 'Delete') { calcClear(); return; }
-        if (e.key === 'Enter' || e.key === '=') { calcEqual(); return; }
-        if (e.key === '+') { calcSetOp('+'); return; }
-        if (e.key === '-') { calcSetOp('-'); return; }
-        if (e.key === '*') { calcSetOp('*'); return; }
-        if (e.key === '/') { e.preventDefault(); calcSetOp('/'); return; }
-        if (e.key === '%') { calcSetOp('%'); return; }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'c') { calcCopy(); return; }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'v') { e.preventDefault(); }
-    });
-
-    // Animate stat cards on load
-    const statCards = document.querySelectorAll('.stat-card');
-    statCards.forEach((card, index) => {
-        card.style.opacity = '0';
-        card.style.transform = 'translateY(20px)';
+// Copy nomor rekening saja
+function copyRekNumber(btn, accountNumber, bankShort) {
+    navigator.clipboard.writeText(accountNumber).then(() => {
+        // Button feedback
+        const originalHTML = btn.innerHTML;
+        btn.classList.add('copied');
+        btn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:15px;height:15px;">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            Copied!
+        `;
+        
+        showToast(`No. Rekening ${bankShort} berhasil dicopy!`);
+        
         setTimeout(() => {
-            card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-            card.style.opacity = '1';
-            card.style.transform = 'translateY(0)';
-        }, index * 100);
+            btn.classList.remove('copied');
+            btn.innerHTML = originalHTML;
+        }, 2500);
+    }).catch(() => {
+        // Fallback
+        fallbackCopy(accountNumber);
+        showToast(`No. Rekening ${bankShort} berhasil dicopy!`);
     });
+}
 
-    // Animate numbers count up
-    const statNumbers = document.querySelectorAll('.stat-info h3');
-    statNumbers.forEach(el => {
-        const target = parseInt(el.textContent.replace(/[^0-9]/g, '')) || 0;
-        if (target === 0) return;
-        const increment = Math.ceil(target / 40);
-        let current = 0;
-        const timer = setInterval(() => {
-            current = Math.min(current + increment, target);
-            el.textContent = current.toLocaleString('id-ID');
-            if (current >= target) clearInterval(timer);
-        }, 30);
+// Copy semua info rekening
+function copyRekAll(btn, index) {
+    const company = btn.dataset.company;
+    const name    = btn.dataset.name;
+    const bank    = btn.dataset.bank;
+    const account = btn.dataset.account;
+    
+    const fullText = `${company}\n` +
+                     `━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                     `🏦 Bank      : ${bank}\n` +
+                     `👤 Nama      : ${name}\n` +
+                     `💳 No. Rek   : ${account}\n` +
+                     `━━━━━━━━━━━━━━━━━━━━━━━`;
+    
+    navigator.clipboard.writeText(fullText).then(() => {
+        // Button feedback
+        const originalHTML = btn.innerHTML;
+        btn.classList.add('copied');
+        btn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:15px;height:15px;">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            Copied!
+        `;
+        
+        showToast(`Info rekening ${company} berhasil dicopy!`);
+        
+        setTimeout(() => {
+            btn.classList.remove('copied');
+            btn.innerHTML = originalHTML;
+        }, 2500);
+    }).catch(() => {
+        fallbackCopy(fullText);
+        showToast(`Info rekening ${company} berhasil dicopy!`);
     });
-});
+}
+
+// Fallback copy untuk browser lama
+function fallbackCopy(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+        document.execCommand('copy');
+    } catch (err) {
+        console.error('Copy failed:', err);
+    }
+    document.body.removeChild(textarea);
+}
 </script>
-</body>
-</html>
+
+<?php include 'includes/footer.php'; ?>
